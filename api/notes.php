@@ -31,8 +31,21 @@ switch ($_SERVER['REQUEST_METHOD']) {
             $pdo->prepare('DELETE FROM lecture_notes WHERE session_id = ?')->execute([$sid]);
             json_out(['saved' => true, 'empty' => true]);
         }
-        $pdo->prepare('INSERT INTO lecture_notes (session_id, isi_catatan) VALUES (?, ?)
-                       ON DUPLICATE KEY UPDATE isi_catatan = VALUES(isi_catatan)')->execute([$sid, $isi]);
+        $pdo->beginTransaction();
+        try {
+            $s = $pdo->prepare('SELECT isi_catatan FROM lecture_notes WHERE session_id = ? FOR UPDATE');
+            $s->execute([$sid]);
+            $previous = $s->fetchColumn();
+            $changed = $previous === false || $previous !== $isi;
+
+            $pdo->prepare('INSERT INTO lecture_notes (session_id, isi_catatan) VALUES (?, ?)
+                           ON DUPLICATE KEY UPDATE isi_catatan = VALUES(isi_catatan)')->execute([$sid, $isi]);
+            if ($changed) record_activity($pdo, $uid, 'note_saved');
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
         json_out(['saved' => true]);
 
     default:

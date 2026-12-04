@@ -38,7 +38,12 @@ const API = {
     setStatus:(id, s) => api(`tasks.php?id=${id}`, 'PATCH', { status: s }),
     remove:   id      => api(`tasks.php?id=${id}`, 'DELETE'),
   },
+  summary: () => api('summary.php'),
+  activity: period => api(`activity.php?period=${encodeURIComponent(period)}`),
   calendar: (from, to) => api(`sessions.php?from=${from}&to=${to}`),
+  attendance: {
+    set: (sid, status) => api('attendance.php', 'POST', { session_id: sid, status }),
+  },
   notes: {
     get:  sid          => api(`notes.php?session_id=${sid}`),
     save: (sid, isi)   => api('notes.php', 'POST', { session_id: sid, isi_catatan: isi }),

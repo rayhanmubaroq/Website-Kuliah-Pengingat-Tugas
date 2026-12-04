@@ -21,7 +21,7 @@ function label(t){
 
 /* State UI */
 let cur={m:today.getMonth(),y:today.getFullYear()};
-let view='kalender',selDate=null,byDate={},dueByDate={};
+let view='kalender',activityPeriod='week',selDate=null,byDate={},dueByDate={};
 let editId=null,editTid=null,taskCache=[];
 
 async function guard(fn){try{return await fn()}catch(e){alert(e.message||e)}}
@@ -43,9 +43,12 @@ addEventListener('hashchange',()=>{editId=null;editTid=null;route()});
 /* ===== DASHBOARD ===== */
 async function rDash(){
   const first=new Date(cur.y,cur.m,1),start=addDays(first,-first.getDay()),end=addDays(start,41);
-  const [sm,body]=await Promise.all([API.summary(),view==='kalender'?calHtml(start,end):tableHtml()]);
+  const [sm,activity,body]=await Promise.all([
+    API.summary(),API.activity(activityPeriod),view==='kalender'?calHtml(start,end):tableHtml()
+  ]);
   app.innerHTML=`<div class="ph"><h1>Dashboard</h1><span class="mut">${longDate(today)}</span></div>
    ${statsHtml(sm)}
+   ${activityHtml(activity)}
    <div class="bar">
     <div class="seg">
       <button class="${view==='kalender'?'on':''}" onclick="setView('kalender')">${ic('calendar-days',16)}Kalender</button>
@@ -68,6 +71,82 @@ function statsHtml(m){
    <div class="stat"><span class="si">${ic('calendar-check')}</span><div><div class="v">${m.matkul_hari_ini}</div><div class="l">Mata kuliah hari ini</div></div></div>
    <div class="stat${m.tugas_mendesak?' hot':''}"><span class="si">${ic('triangle-alert')}</span><div><div class="v">${m.tugas_mendesak}</div><div class="l">Tugas mendesak (H-3 atau terlambat)</div></div></div>
    <div class="stat"><span class="si">${ic('file-text')}</span><div><div class="v">${m.total_catatan}</div><div class="l">Catatan kuliah tersimpan</div></div></div></div>`;
+}
+function activityHtml(data){
+  const entries=new Map(data.series.map(x=>[x.date,Number(x.total)]));
+  const start=parse(data.start),end=parse(data.end),buckets=[];
+  for(let cursor=start;cursor<=end;){
+    let last=cursor;
+    if(data.period==='month')last=addDays(cursor,(7-cursor.getDay())%7);
+    if(data.period==='semester')last=new Date(cursor.getFullYear(),cursor.getMonth()+1,0);
+    if(last>end)last=end;
+    let total=0;
+    for(let d=cursor;d<=last;d=addDays(d,1))total+=entries.get(ymd(d))||0;
+    const label=data.period==='week'
+      ?HARI[cursor.getDay()].slice(0,3)+' '+cursor.getDate()
+      :data.period==='month'
+        ?cursor.getDate()+'–'+last.getDate()
+        :BULAN[cursor.getMonth()].slice(0,3)+' '+cursor.getFullYear();
+    buckets.push({label,total});
+    cursor=addDays(last,1);
+  }
+
+  const width=720,height=220,left=38,right=12,top=18,bottom=34;
+  const plotWidth=width-left-right,plotHeight=height-top-bottom;
+  const max=Math.max(1,...buckets.map(x=>x.total));
+  const ticks=[...new Set([max,Math.ceil(max/2),0])];
+  const grid=ticks.map(value=>{
+    const y=top+plotHeight-(value/max)*plotHeight;
+    return `<line x1="${left}" y1="${y}" x2="${width-right}" y2="${y}" class="activity-grid"/>
+      <text x="${left-8}" y="${y+4}" text-anchor="end" class="activity-axis">${value}</text>`;
+  }).join('');
+  const step=plotWidth/buckets.length;
+  const bars=buckets.map((bucket,i)=>{
+    const barHeight=(bucket.total/max)*plotHeight;
+    const barWidth=Math.min(48,step*.56);
+    const x=left+i*step+(step-barWidth)/2;
+    const y=top+plotHeight-barHeight;
+    return `${bucket.total?`<rect x="${x}" y="${y}" width="${barWidth}" height="${barHeight}" rx="4" class="activity-bar"/>`:''}
+      <text x="${x+barWidth/2}" y="${Math.max(top+12,y-6)}" text-anchor="middle" class="activity-value">${bucket.total||''}</text>
+      <text x="${x+barWidth/2}" y="${height-8}" text-anchor="middle" class="activity-axis">${bucket.label}</text>`;
+  }).join('');
+
+  const positive=data.change_percent>0,negative=data.change_percent<0;
+  const changeClass=positive?'up':negative?'down':'neutral';
+  const changeLabel=data.change_percent===null?'Baru'
+    :(positive?'+':'')+Number(data.change_percent).toLocaleString('id-ID')+'%';
+  const comparison=data.change_percent===null
+    ?'Belum ada aktivitas pada periode pembanding'
+    :`dibandingkan ${data.previous_total} aktivitas pada periode sebelumnya`;
+  return `<section class="card activity-card" aria-labelledby="activity-title">
+    <div class="activity-head">
+      <div><h2 id="activity-title">Aktivitas mahasiswa</h2>
+        <p class="mut activity-range">${data.title} · ${fmt(data.start)} – ${fmt(data.end)}</p></div>
+      <div class="activity-period"><label for="activity-period">Periode</label>
+        <select id="activity-period" onchange="setActivityPeriod(this.value)">
+          <option value="week"${data.period==='week'?' selected':''}>Mingguan</option>
+          <option value="month"${data.period==='month'?' selected':''}>Bulanan</option>
+          <option value="semester"${data.period==='semester'?' selected':''}>Semester (16 minggu)</option>
+        </select></div>
+    </div>
+    <div class="activity-summary">
+      <div><div class="activity-total">${data.total}</div><div class="mut">aktivitas tercatat</div></div>
+      <div class="activity-change ${changeClass}" aria-live="polite">
+        <strong>${changeLabel}</strong><span>${comparison}</span>
+      </div>
+    </div>
+    <div class="activity-chart-wrap">
+      <svg class="activity-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Grafik aktivitas ${data.title}">
+        ${grid}${bars}
+      </svg>
+    </div>
+    ${data.total===0?'<p class="mut activity-empty">Belum ada aktivitas tercatat pada rentang ini. Aktivitas mulai dihitung setelah fitur ini dipasang.</p>':''}
+    <p class="mut activity-foot">Menghitung tugas yang diselesaikan, presensi yang dicatat, dan catatan kuliah yang disimpan atau diperbarui.</p>
+  </section>`;
+}
+function setActivityPeriod(period){
+  activityPeriod=period;
+  reload();
 }
 
 /* Kalender: maks. 2 kuliah + 1 deadline per sel, sisanya "+n lagi" */
@@ -120,6 +199,13 @@ function openDay(ds){
     <div class="bd"><div class="nm">${esc(x.nama_matkul)}</div>
      <div class="meta"><span>${ic('map-pin',13)}${esc(x.ruangan)}</span><span>${ic('user',13)}${esc(x.dosen)}</span><span>Pertemuan ${x.pertemuan_ke} dari 16</span></div>
      ${x.has_note?'<span class="pill pri" style="margin-top:6px">Ada catatan</span>':''}</div>
+    <select class="attendance-select" aria-label="Presensi ${esc(x.nama_matkul)}" onclick="event.stopPropagation()"
+      onchange="saveAttendance(${x.session_id},this.value,this)">
+      <option value="" disabled${x.attendance_status?'':' selected'}>Presensi</option>
+      <option value="Hadir"${x.attendance_status==='Hadir'?' selected':''}>Hadir</option>
+      <option value="Izin"${x.attendance_status==='Izin'?' selected':''}>Izin</option>
+      <option value="Alpa"${x.attendance_status==='Alpa'?' selected':''}>Alpa</option>
+    </select>
     <button class="b g s" onclick="event.stopPropagation();openTaskForm('${ds}',${x.course_id})">${ic('plus',14)}Tugas</button></div>`);
   if(T.length)h+=`<div class="sub">Deadline tugas pada tanggal ini</div>`+T.map(t=>`<div class="li static">
     <div class="bd"><div class="nm">${esc(t.judul_tugas)}</div><div class="meta"><span>${esc(t.nama_matkul)}</span></div></div>
@@ -159,6 +245,17 @@ async function saveQuickTask(ds,cid){
   if(!$('q_j').value.trim()||!$('q_d').value){alert('Judul dan deadline wajib diisi.');return}
   const r=await guard(()=>API.tasks.create({course_id:cid,judul_tugas:$('q_j').value,deskripsi:$('q_x').value,deadline:$('q_d').value,prioritas:$('q_p').value}));
   if(r){await guard(()=>rDash());rBell();openDay(ds)}
+}
+async function saveAttendance(sid,status,control){
+  if(!status)return;
+  const row=Object.values(byDate).flat().find(x=>x.session_id==sid);
+  const previous=row?row.attendance_status||'':'';
+  const result=await guard(()=>API.attendance.set(sid,status));
+  if(!result){control.value=previous;return}
+  if(row)row.attendance_status=status;
+  const activity=await guard(()=>API.activity(activityPeriod));
+  const card=document.querySelector('.activity-card');
+  if(activity&&card)card.outerHTML=activityHtml(activity);
 }
 function show(h){$('modal').innerHTML=h;ov.classList.add('open')}
 function closeM(){ov.classList.remove('open')}

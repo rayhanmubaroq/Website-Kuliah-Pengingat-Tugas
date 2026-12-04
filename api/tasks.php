@@ -52,25 +52,67 @@ switch ($_SERVER['REQUEST_METHOD']) {
 
     case 'POST':
         $in = task_input($pdo, $uid);
-        $s = $pdo->prepare('INSERT INTO tasks (user_id,course_id,judul_tugas,deskripsi,deadline,prioritas,status) VALUES (?,?,?,?,?,?,?)');
-        $s->execute([$uid, ...$in]);
-        json_out(find_task($pdo, (int)$pdo->lastInsertId(), $uid), 201);
+        $pdo->beginTransaction();
+        try {
+            $s = $pdo->prepare('INSERT INTO tasks (user_id,course_id,judul_tugas,deskripsi,deadline,prioritas,status) VALUES (?,?,?,?,?,?,?)');
+            $s->execute([$uid, ...$in]);
+            $taskId = (int)$pdo->lastInsertId();
+            if ($in[5] === 'Selesai') record_activity($pdo, $uid, 'task_completed');
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+        json_out(find_task($pdo, $taskId, $uid), 201);
 
     case 'PUT':
         $id = require_id();
-        if (!find_task($pdo, $id, $uid)) json_out(['error' => 'Tugas tidak ditemukan'], 404);
         $in = task_input($pdo, $uid);
-        $s = $pdo->prepare('UPDATE tasks SET course_id=?,judul_tugas=?,deskripsi=?,deadline=?,prioritas=?,status=? WHERE id=? AND user_id=?');
-        $s->execute([...$in, $id, $uid]);
+        $pdo->beginTransaction();
+        try {
+            $s = $pdo->prepare('SELECT status FROM tasks WHERE id = ? AND user_id = ? FOR UPDATE');
+            $s->execute([$id, $uid]);
+            $previous = $s->fetchColumn();
+            if ($previous === false) {
+                $pdo->rollBack();
+                json_out(['error' => 'Tugas tidak ditemukan'], 404);
+            }
+            $s = $pdo->prepare('UPDATE tasks SET course_id=?,judul_tugas=?,deskripsi=?,deadline=?,prioritas=?,status=? WHERE id=? AND user_id=?');
+            $s->execute([...$in, $id, $uid]);
+            if ($previous !== 'Selesai' && $in[5] === 'Selesai') {
+                record_activity($pdo, $uid, 'task_completed');
+            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
         json_out(find_task($pdo, $id, $uid));
 
     case 'PATCH':   // ubah status saja (checkbox selesai)
         $id = require_id();
         $d = body();
         if (!in_array($d['status'] ?? '', STATUS_LIST, true)) json_out(['error' => 'Status tidak valid'], 422);
-        $s = $pdo->prepare('UPDATE tasks SET status=? WHERE id=? AND user_id=?');
-        $s->execute([$d['status'], $id, $uid]);
-        json_out(find_task($pdo, $id, $uid) ?? ['error' => 'Tugas tidak ditemukan'], 200);
+        $pdo->beginTransaction();
+        try {
+            $s = $pdo->prepare('SELECT status FROM tasks WHERE id = ? AND user_id = ? FOR UPDATE');
+            $s->execute([$id, $uid]);
+            $previous = $s->fetchColumn();
+            if ($previous === false) {
+                $pdo->rollBack();
+                json_out(['error' => 'Tugas tidak ditemukan'], 404);
+            }
+            $s = $pdo->prepare('UPDATE tasks SET status=? WHERE id=? AND user_id=?');
+            $s->execute([$d['status'], $id, $uid]);
+            if ($previous !== 'Selesai' && $d['status'] === 'Selesai') {
+                record_activity($pdo, $uid, 'task_completed');
+            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+        json_out(find_task($pdo, $id, $uid));
 
     case 'DELETE':
         $id = require_id();

@@ -10,10 +10,11 @@ if (!valid_date($from) || !valid_date($to)) json_out(['error' => 'Parameter from
 
 $s = db()->prepare("SELECT s.id AS session_id, s.tanggal, s.pertemuan_ke,
                            c.id AS course_id, c.kode_matkul, c.nama_matkul, c.dosen, c.jam, c.ruangan,
-                           (n.id IS NOT NULL) AS has_note
+                           (n.id IS NOT NULL) AS has_note, a.status AS attendance_status
                     FROM course_sessions s
                     JOIN courses c ON c.id = s.course_id
                     LEFT JOIN lecture_notes n ON n.session_id = s.id
+                    LEFT JOIN session_attendance a ON a.session_id = s.id
                     WHERE c.user_id = ? AND s.tanggal BETWEEN ? AND ?
                     ORDER BY s.tanggal, c.jam");
 $s->execute([user_id(), $from, $to]);
