@@ -54,6 +54,14 @@ function require_id(): int {
     return $id;
 }
 
+function record_activity(PDO $pdo, int $uid, string $type): void {
+    if (!in_array($type, ['task_completed', 'attendance_recorded', 'note_saved'], true)) {
+        throw new InvalidArgumentException('Jenis aktivitas tidak valid');
+    }
+    $s = $pdo->prepare('INSERT INTO student_activities (user_id, activity_type) VALUES (?, ?)');
+    $s->execute([$uid, $type]);
+}
+
 /**
  * LOGIKA AUTO-GENERATE: mengembalikan 16 tanggal mingguan,
  * dimulai dari hari yang dipilih pada/setelah $mulai.

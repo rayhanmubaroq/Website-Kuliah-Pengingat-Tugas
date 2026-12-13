@@ -21,6 +21,23 @@ function find_course(PDO $pdo, int $id, int $uid): ?array {
     return $s->fetch() ?: null;
 }
 
+function reject_course_schedule_conflict(PDO $pdo, int $uid, string $hari, string $jam, ?int $excludeId = null): void {
+    $sql = 'SELECT nama_matkul FROM courses WHERE user_id = ? AND hari = ? AND jam = ?';
+    $params = [$uid, $hari, $jam];
+    if($excludeId !== null) {
+        $sql .= ' AND id != ?';
+        $params[] = $excludeId;
+    }
+    $sql .= ' ORDER BY id LIMIT 1';
+
+    $s = $pdo->prepare($sql);
+    $s->execute($params);
+    $conflict = $s->fetchColumn();
+    if ($conflict !== false) {
+        json_out(['error' => "Mata Kuliah bentrok dengan '$conflict'"] 409);
+    }
+}
+
 switch ($_SERVER['REQUEST_METHOD']) {
 
     case 'GET':

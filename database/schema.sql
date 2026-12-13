@@ -41,6 +41,13 @@ CREATE TABLE IF NOT EXISTS lecture_notes (
   FOREIGN KEY (session_id) REFERENCES course_sessions(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS session_attendance (
+  session_id INT PRIMARY KEY,
+  status ENUM('Hadir','Izin','Alpa') NOT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (session_id) REFERENCES course_sessions(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS tasks (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL,
@@ -53,6 +60,15 @@ CREATE TABLE IF NOT EXISTS tasks (
   INDEX idx_deadline (deadline),
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS student_activities (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  activity_type ENUM('task_completed','attendance_recorded','note_saved') NOT NULL,
+  occurred_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_activity_user_date (user_id, occurred_at),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
 -- User demo (password: "password"). Hanya dibuat jika belum ada, jadi aman diimpor berulang.
