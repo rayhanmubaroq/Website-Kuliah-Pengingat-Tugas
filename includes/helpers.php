@@ -54,12 +54,13 @@ function require_id(): int {
     return $id;
 }
 
-function record_activity(PDO $pdo, int $uid, string $type): void {
+function record_activity(PDO $pdo, int $uid, string $type, ?string $occurredAt = null): void {
     if (!in_array($type, ['task_completed', 'attendance_recorded', 'note_saved'], true)) {
         throw new InvalidArgumentException('Jenis aktivitas tidak valid');
     }
-    $s = $pdo->prepare('INSERT INTO student_activities (user_id, activity_type) VALUES (?, ?)');
-    $s->execute([$uid, $type]);
+    $s = $pdo->prepare('INSERT INTO student_activities (user_id, activity_type, occurred_at)
+                        VALUES (?, ?, COALESCE(?, CURRENT_TIMESTAMP))');
+    $s->execute([$uid, $type, $occurredAt]);
 }
 
 /**

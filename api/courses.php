@@ -24,7 +24,7 @@ function find_course(PDO $pdo, int $id, int $uid): ?array {
 function reject_course_schedule_conflict(PDO $pdo, int $uid, string $hari, string $jam, ?int $excludeId = null): void {
     $sql = 'SELECT nama_matkul FROM courses WHERE user_id = ? AND hari = ? AND jam = ?';
     $params = [$uid, $hari, $jam];
-    if($excludeId !== null) {
+    if ($excludeId !== null) {
         $sql .= ' AND id != ?';
         $params[] = $excludeId;
     }
@@ -34,7 +34,7 @@ function reject_course_schedule_conflict(PDO $pdo, int $uid, string $hari, strin
     $s->execute($params);
     $conflict = $s->fetchColumn();
     if ($conflict !== false) {
-        json_out(['error' => "Mata Kuliah bentrok dengan '$conflict'"] 409);
+        json_out(['error' => "Mata Kuliah bentrok dengan '$conflict'"], 409);
     }
 }
 
@@ -49,6 +49,7 @@ switch ($_SERVER['REQUEST_METHOD']) {
 
     case 'POST':
         $in = course_input();
+        reject_course_schedule_conflict($pdo, $uid, $in[3], $in[4]);
         $pdo->beginTransaction();
         $s = $pdo->prepare('INSERT INTO courses (user_id,kode_matkul,nama_matkul,dosen,hari,jam,ruangan,tanggal_mulai) VALUES (?,?,?,?,?,?,?,?)');
         $s->execute([$uid, ...$in]);
@@ -65,6 +66,7 @@ switch ($_SERVER['REQUEST_METHOD']) {
         $id = require_id();
         if (!find_course($pdo, $id, $uid)) json_out(['error' => 'Mata kuliah tidak ditemukan'], 404);
         $in = course_input();
+        reject_course_schedule_conflict($pdo, $uid, $in[3], $in[4], $id);
         $pdo->beginTransaction();
         $s = $pdo->prepare('UPDATE courses SET kode_matkul=?,nama_matkul=?,dosen=?,hari=?,jam=?,ruangan=?,tanggal_mulai=? WHERE id=? AND user_id=?');
         $s->execute([...$in, $id, $uid]);

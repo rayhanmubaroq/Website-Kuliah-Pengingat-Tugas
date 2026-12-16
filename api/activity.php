@@ -29,39 +29,58 @@ $previousEnd = $start->modify('-1 day');
 $previousStart = $previousEnd->modify('-' . ($duration - 1) . ' days');
 
 $pdo = db();
-$query = static function (DateTimeImmutable $from, DateTimeImmutable $to) use ($pdo, $uid): array {
+$query = static function (
+    DateTimeImmutable $from,
+    DateTimeImmutable $to,
+    string $activityType
+) use ($pdo, $uid): array {
     $s = $pdo->prepare('SELECT DATE(occurred_at) AS activity_date, COUNT(*) AS total
                         FROM student_activities
-                        WHERE user_id = ? AND occurred_at >= ? AND occurred_at < DATE_ADD(?, INTERVAL 1 DAY)
+                        WHERE user_id = ? AND activity_type = ?
+                          AND occurred_at >= ? AND occurred_at < DATE_ADD(?, INTERVAL 1 DAY)
                         GROUP BY DATE(occurred_at) ORDER BY activity_date');
     $s->execute([
         $uid,
+        $activityType,
         $from->format('Y-m-d') . ' 00:00:00',
         $to->format('Y-m-d') . ' 00:00:00',
     ]);
     return $s->fetchAll();
 };
 
-$series = $query($start, $end);
-$previous = $query($previousStart, $previousEnd);
-$total = array_sum(array_column($series, 'total'));
-$previousTotal = array_sum(array_column($previous, 'total'));
-$change = $previousTotal === 0
-    ? ($total === 0 ? 0 : null)
-    : round((($total - $previousTotal) / $previousTotal) * 100, 1);
+$metric = static function (string $activityType) use (
+    $query,
+    $start,
+    $end,
+    $previousStart,
+    $previousEnd
+): array {
+    $series = $query($start, $end, $activityType);
+    $previous = $query($previousStart, $previousEnd, $activityType);
+    $total = array_sum(array_column($series, 'total'));
+    $previousTotal = array_sum(array_column($previous, 'total'));
+    $change = $previousTotal === 0
+        ? ($total === 0 ? 0 : null)
+        : round((($total - $previousTotal) / $previousTotal) * 100, 1);
+
+    return [
+        'total' => (int)$total,
+        'previous_total' => (int)$previousTotal,
+        'change_percent' => $change,
+        'series' => array_map(static function (array $row): array {
+            return [
+                'date' => $row['activity_date'],
+                'total' => (int)$row['total'],
+            ];
+        }, $series),
+    ];
+};
 
 json_out([
     'period' => $period,
     'title' => $title,
     'start' => $start->format('Y-m-d'),
     'end' => $end->format('Y-m-d'),
-    'total' => (int)$total,
-    'previous_total' => (int)$previousTotal,
-    'change_percent' => $change,
-    'series' => array_map(static function (array $row): array {
-        return [
-            'date' => $row['activity_date'],
-            'total' => (int)$row['total'],
-        ];
-    }, $series),
+    'attendance' => $metric('attendance_recorded'),
+    'tasks' => $metric('task_completed'),
 ]);

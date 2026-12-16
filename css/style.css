@@ -68,6 +68,10 @@ a{color:var(--pri)}
 .activity-period label{margin-bottom:4px}
 .activity-period select{padding:7px 9px}
 .activity-summary{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:20px 0 8px}
+.activity-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:18px}
+.activity-panel{min-width:0;padding:14px;border:1px solid var(--bd);border-radius:10px;background:var(--bg)}
+.activity-panel h3{font-size:15px}
+.activity-description{margin:2px 0 0}
 .activity-total{font-size:24px;font-weight:700;line-height:1.1}
 .activity-change{display:flex;align-items:center;gap:9px;font-size:13px}
 .activity-change strong{padding:4px 9px;border-radius:7px;font-size:13px}
@@ -80,7 +84,8 @@ a{color:var(--pri)}
 .activity-grid{stroke:var(--bd);stroke-dasharray:3 4}
 .activity-axis{fill:var(--mut);font:11px Inter,system-ui,sans-serif}
 .activity-value{fill:var(--tx);font:600 11px Inter,system-ui,sans-serif}
-.activity-bar{fill:var(--pri)}
+.activity-bar.attendance{fill:var(--pri)}
+.activity-bar.tasks{fill:var(--grn-l)}
 .activity-empty{margin:4px 0 0}
 .activity-foot{margin:10px 0 0}
 
@@ -201,5 +206,6 @@ form .b{width:100%}
   .activity-head{flex-direction:column;gap:12px}
   .activity-period{width:100%}
   .activity-summary{align-items:flex-start;flex-direction:column}
+  .activity-panels{grid-template-columns:1fr}
 }
 @media(max-width:420px){.logo .lt{display:none}}

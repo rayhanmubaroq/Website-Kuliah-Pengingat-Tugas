@@ -73,18 +73,36 @@ function statsHtml(m){
    <div class="stat"><span class="si">${ic('file-text')}</span><div><div class="v">${m.total_catatan}</div><div class="l">Catatan kuliah tersimpan</div></div></div></div>`;
 }
 function activityHtml(data){
+  const attendance=chartPanelHtml(data.attendance,data.start,data.end,data.period,'Grafik kehadiran','Presensi pertama kali disimpan','attendance');
+  const tasks=chartPanelHtml(data.tasks,data.start,data.end,data.period,'Grafik pengerjaan tugas','Tugas diubah menjadi Selesai','tasks');
+  return `<section class="card activity-card" aria-labelledby="activity-title">
+    <div class="activity-head">
+      <div><h2 id="activity-title">Ringkasan aktivitas mahasiswa</h2>
+        <p class="mut activity-range">${data.title} · ${fmt(data.start)} – ${fmt(data.end)}</p></div>
+      <div class="activity-period"><label for="activity-period">Periode</label>
+        <select id="activity-period" onchange="setActivityPeriod(this.value)">
+          <option value="week"${data.period==='week'?' selected':''}>Mingguan</option>
+          <option value="month"${data.period==='month'?' selected':''}>Bulanan</option>
+          <option value="semester"${data.period==='semester'?' selected':''}>Semester (16 minggu)</option>
+        </select></div>
+    </div>
+    <div class="activity-panels">${attendance}${tasks}</div>
+    <p class="mut activity-foot">Kehadiran dihitung saat presensi pertama kali disimpan; tugas dihitung saat status diubah menjadi Selesai.</p>
+  </section>`;
+}
+function chartPanelHtml(data,startDate,endDate,period,title,description,barClass){
   const entries=new Map(data.series.map(x=>[x.date,Number(x.total)]));
-  const start=parse(data.start),end=parse(data.end),buckets=[];
+  const start=parse(startDate),end=parse(endDate),buckets=[];
   for(let cursor=start;cursor<=end;){
     let last=cursor;
-    if(data.period==='month')last=addDays(cursor,(7-cursor.getDay())%7);
-    if(data.period==='semester')last=new Date(cursor.getFullYear(),cursor.getMonth()+1,0);
+    if(period==='month')last=addDays(cursor,(7-cursor.getDay())%7);
+    if(period==='semester')last=new Date(cursor.getFullYear(),cursor.getMonth()+1,0);
     if(last>end)last=end;
     let total=0;
     for(let d=cursor;d<=last;d=addDays(d,1))total+=entries.get(ymd(d))||0;
-    const label=data.period==='week'
+    const label=period==='week'
       ?HARI[cursor.getDay()].slice(0,3)+' '+cursor.getDate()
-      :data.period==='month'
+      :period==='month'
         ?cursor.getDate()+'–'+last.getDate()
         :BULAN[cursor.getMonth()].slice(0,3)+' '+cursor.getFullYear();
     buckets.push({label,total});
@@ -106,7 +124,7 @@ function activityHtml(data){
     const barWidth=Math.min(48,step*.56);
     const x=left+i*step+(step-barWidth)/2;
     const y=top+plotHeight-barHeight;
-    return `${bucket.total?`<rect x="${x}" y="${y}" width="${barWidth}" height="${barHeight}" rx="4" class="activity-bar"/>`:''}
+    return `${bucket.total?`<rect x="${x}" y="${y}" width="${barWidth}" height="${barHeight}" rx="4" class="activity-bar ${barClass}"/>`:''}
       <text x="${x+barWidth/2}" y="${Math.max(top+12,y-6)}" text-anchor="middle" class="activity-value">${bucket.total||''}</text>
       <text x="${x+barWidth/2}" y="${height-8}" text-anchor="middle" class="activity-axis">${bucket.label}</text>`;
   }).join('');
@@ -116,19 +134,11 @@ function activityHtml(data){
   const changeLabel=data.change_percent===null?'Baru'
     :(positive?'+':'')+Number(data.change_percent).toLocaleString('id-ID')+'%';
   const comparison=data.change_percent===null
-    ?'Belum ada aktivitas pada periode pembanding'
-    :`dibandingkan ${data.previous_total} aktivitas pada periode sebelumnya`;
-  return `<section class="card activity-card" aria-labelledby="activity-title">
-    <div class="activity-head">
-      <div><h2 id="activity-title">Aktivitas mahasiswa</h2>
-        <p class="mut activity-range">${data.title} · ${fmt(data.start)} – ${fmt(data.end)}</p></div>
-      <div class="activity-period"><label for="activity-period">Periode</label>
-        <select id="activity-period" onchange="setActivityPeriod(this.value)">
-          <option value="week"${data.period==='week'?' selected':''}>Mingguan</option>
-          <option value="month"${data.period==='month'?' selected':''}>Bulanan</option>
-          <option value="semester"${data.period==='semester'?' selected':''}>Semester (16 minggu)</option>
-        </select></div>
-    </div>
+    ?'Belum ada data pada periode pembanding'
+    :`dibandingkan ${data.previous_total} pada periode sebelumnya`;
+  return `<section class="activity-panel">
+    <h3>${title}</h3>
+    <p class="mut activity-description">${description}</p>
     <div class="activity-summary">
       <div><div class="activity-total">${data.total}</div><div class="mut">aktivitas tercatat</div></div>
       <div class="activity-change ${changeClass}" aria-live="polite">
@@ -136,12 +146,11 @@ function activityHtml(data){
       </div>
     </div>
     <div class="activity-chart-wrap">
-      <svg class="activity-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Grafik aktivitas ${data.title}">
+      <svg class="activity-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${title}">
         ${grid}${bars}
       </svg>
     </div>
-    ${data.total===0?'<p class="mut activity-empty">Belum ada aktivitas tercatat pada rentang ini. Aktivitas mulai dihitung setelah fitur ini dipasang.</p>':''}
-    <p class="mut activity-foot">Menghitung tugas yang diselesaikan, presensi yang dicatat, dan catatan kuliah yang disimpan atau diperbarui.</p>
+    ${data.total===0?'<p class="mut activity-empty">Belum ada data pada rentang ini.</p>':''}
   </section>`;
 }
 function setActivityPeriod(period){
@@ -200,7 +209,7 @@ function openDay(ds){
      <div class="meta"><span>${ic('map-pin',13)}${esc(x.ruangan)}</span><span>${ic('user',13)}${esc(x.dosen)}</span><span>Pertemuan ${x.pertemuan_ke} dari 16</span></div>
      ${x.has_note?'<span class="pill pri" style="margin-top:6px">Ada catatan</span>':''}</div>
     <select class="attendance-select" aria-label="Presensi ${esc(x.nama_matkul)}" onclick="event.stopPropagation()"
-      onchange="saveAttendance(${x.session_id},this.value,this)">
+      onchange="saveAttendance(${x.session_id},this.value,this)"${x.attendance_status?' disabled':''}>
       <option value="" disabled${x.attendance_status?'':' selected'}>Presensi</option>
       <option value="Hadir"${x.attendance_status==='Hadir'?' selected':''}>Hadir</option>
       <option value="Izin"${x.attendance_status==='Izin'?' selected':''}>Izin</option>
@@ -250,8 +259,9 @@ async function saveAttendance(sid,status,control){
   if(!status)return;
   const row=Object.values(byDate).flat().find(x=>x.session_id==sid);
   const previous=row?row.attendance_status||'':'';
+  control.disabled=true;
   const result=await guard(()=>API.attendance.set(sid,status));
-  if(!result){control.value=previous;return}
+  if(!result){control.value=previous;control.disabled=previous!=='';return}
   if(row)row.attendance_status=status;
   const activity=await guard(()=>API.activity(activityPeriod));
   const card=document.querySelector('.activity-card');

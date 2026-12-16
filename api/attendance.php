@@ -20,16 +20,14 @@ if (!$s->fetchColumn()) json_out(['error' => 'Sesi kuliah tidak ditemukan'], 404
 
 $pdo->beginTransaction();
 try {
-    $s = $pdo->prepare('SELECT status FROM session_attendance WHERE session_id = ? FOR UPDATE');
-    $s->execute([$sessionId]);
-    $previous = $s->fetchColumn();
-
-    $s = $pdo->prepare('INSERT INTO session_attendance (session_id, status) VALUES (?, ?)
-                        ON DUPLICATE KEY UPDATE status = VALUES(status)');
+    $s = $pdo->prepare('INSERT IGNORE INTO session_attendance (session_id, status) VALUES (?, ?)');
     $s->execute([$sessionId, $status]);
-    if ($previous === false || $previous !== $status) {
-        record_activity($pdo, $uid, 'attendance_recorded');
+    if ($s->rowCount() === 0) {
+        $pdo->rollBack();
+        json_out(['error' => 'Presensi untuk sesi ini sudah disimpan dan tidak dapat diubah'], 409);
     }
+
+    record_activity($pdo, $uid, 'attendance_recorded');
     $pdo->commit();
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
